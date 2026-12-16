@@ -1,0 +1,107 @@
+{
+  "run_id": "ruhsold_fine__llama3_8b__english__0shot__n250",
+  "model": "llama3:8b",
+  "dataset": "ruhsold_fine",
+  "task": "fine",
+  "lang": "english",
+  "few_shot": false,
+  "csap_n": 0,
+  "seed": 42,
+  "metrics": {
+    "n_total": 250,
+    "n_valid": 250,
+    "n_unknown": 0,
+    "coverage": 1.0,
+    "accuracy": 0.616,
+    "macro_f1": 0.2509269031961246,
+    "macro_precision": 0.2334930100694105,
+    "macro_recall": 0.27955223880597013,
+    "parsed_only_accuracy": 0.616,
+    "parsed_only_macro_f1": 0.2509269031961246,
+    "confusion_matrix": [
+      [
+        27,
+        32,
+        1,
+        0,
+        0
+      ],
+      [
+        4,
+        127,
+        3,
+        0,
+        0
+      ],
+      [
+        11,
+        8,
+        0,
+        0,
+        0
+      ],
+      [
+        9,
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        14,
+        0,
+        0,
+        0
+      ]
+    ],
+    "class_report": {
+      "Abusive": {
+        "precision": 0.5094339622641509,
+        "recall": 0.45,
+        "f1-score": 0.4778761061946903,
+        "support": 60.0
+      },
+      "Not abusive": {
+        "precision": 0.6580310880829016,
+        "recall": 0.9477611940298507,
+        "f1-score": 0.7767584097859327,
+        "support": 134.0
+      },
+      "Religious hate": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 19.0
+      },
+      "Sexual hate": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 21.0
+      },
+      "Profane": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 16.0
+      },
+      "accuracy": 0.616,
+      "macro avg": {
+        "precision": 0.2334930100694105,
+        "recall": 0.27955223880597013,
+        "f1-score": 0.2509269031961246,
+        "support": 250.0
+      },
+      "weighted avg": {
+        "precision": 0.47496881415583153,
+        "recall": 0.616,
+        "f1-score": 0.5310327731319856,
+        "support": 250.0
+      }
+    },
+    "mean_latency_s": 0.0722636,
+    "total_latency_s": 18.0659,
+    "mean_prompt_chars": 490.472
+  }
+}

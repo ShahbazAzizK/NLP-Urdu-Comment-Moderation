@@ -1,0 +1,107 @@
+{
+  "run_id": "ruhsold_fine__qwen2_7b__english__0shot__n250",
+  "model": "qwen2:7b",
+  "dataset": "ruhsold_fine",
+  "task": "fine",
+  "lang": "english",
+  "few_shot": false,
+  "csap_n": 0,
+  "seed": 42,
+  "metrics": {
+    "n_total": 250,
+    "n_valid": 250,
+    "n_unknown": 0,
+    "coverage": 1.0,
+    "accuracy": 0.524,
+    "macro_f1": 0.2743022645120245,
+    "macro_precision": 0.26254782254782255,
+    "macro_recall": 0.31633411887928775,
+    "parsed_only_accuracy": 0.524,
+    "parsed_only_macro_f1": 0.2743022645120245,
+    "confusion_matrix": [
+      [
+        46,
+        11,
+        2,
+        1,
+        0
+      ],
+      [
+        35,
+        81,
+        18,
+        0,
+        0
+      ],
+      [
+        15,
+        0,
+        4,
+        0,
+        0
+      ],
+      [
+        14,
+        6,
+        1,
+        0,
+        0
+      ],
+      [
+        7,
+        7,
+        2,
+        0,
+        0
+      ]
+    ],
+    "class_report": {
+      "Abusive": {
+        "precision": 0.39316239316239315,
+        "recall": 0.7666666666666667,
+        "f1-score": 0.519774011299435,
+        "support": 60.0
+      },
+      "Not abusive": {
+        "precision": 0.7714285714285715,
+        "recall": 0.6044776119402985,
+        "f1-score": 0.6778242677824268,
+        "support": 134.0
+      },
+      "Religious hate": {
+        "precision": 0.14814814814814814,
+        "recall": 0.21052631578947367,
+        "f1-score": 0.17391304347826086,
+        "support": 19.0
+      },
+      "Sexual hate": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 21.0
+      },
+      "Profane": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1-score": 0.0,
+        "support": 16.0
+      },
+      "accuracy": 0.524,
+      "macro avg": {
+        "precision": 0.26254782254782255,
+        "recall": 0.31633411887928775,
+        "f1-score": 0.2743022645120245,
+        "support": 250.0
+      },
+      "weighted avg": {
+        "precision": 0.519103947903948,
+        "recall": 0.524,
+        "f1-score": 0.5012769615475929,
+        "support": 250.0
+      }
+    },
+    "mean_latency_s": 0.0729516,
+    "total_latency_s": 18.2379,
+    "mean_prompt_chars": 490.472
+  }
+}

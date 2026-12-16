@@ -1,0 +1,62 @@
+{
+  "run_id": "ruhsold_coarse__qwen2_7b__english__kshot_csap5__n300",
+  "model": "qwen2:7b",
+  "dataset": "ruhsold_coarse",
+  "task": "coarse",
+  "lang": "english",
+  "few_shot": true,
+  "csap_n": 5,
+  "seed": 42,
+  "metrics": {
+    "n_total": 300,
+    "n_valid": 300,
+    "n_unknown": 0,
+    "coverage": 1.0,
+    "accuracy": 0.7066666666666667,
+    "macro_f1": 0.7065492863812192,
+    "macro_precision": 0.7069978632478633,
+    "macro_recall": 0.7066666666666667,
+    "parsed_only_accuracy": 0.7066666666666667,
+    "parsed_only_macro_f1": 0.7065492863812192,
+    "confusion_matrix": [
+      [
+        103,
+        47
+      ],
+      [
+        41,
+        109
+      ]
+    ],
+    "class_report": {
+      "Abusive": {
+        "precision": 0.7152777777777778,
+        "recall": 0.6866666666666666,
+        "f1-score": 0.7006802721088435,
+        "support": 150.0
+      },
+      "Not abusive": {
+        "precision": 0.6987179487179487,
+        "recall": 0.7266666666666667,
+        "f1-score": 0.7124183006535948,
+        "support": 150.0
+      },
+      "accuracy": 0.7066666666666667,
+      "macro avg": {
+        "precision": 0.7069978632478633,
+        "recall": 0.7066666666666667,
+        "f1-score": 0.7065492863812192,
+        "support": 300.0
+      },
+      "weighted avg": {
+        "precision": 0.7069978632478633,
+        "recall": 0.7066666666666667,
+        "f1-score": 0.7065492863812192,
+        "support": 300.0
+      }
+    },
+    "mean_latency_s": 0.08700366666666666,
+    "total_latency_s": 26.1011,
+    "mean_prompt_chars": 969.63
+  }
+}

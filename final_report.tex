@@ -1,0 +1,248 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{xcolor}
+
+\graphicspath{{./}{figures/}{results/maab2026/figures/}}
+
+\title{Prompt-Driven Offensive Urdu Detection: Re-Implementation of Maab et al. (2026) and Cross-Script Alignment Prompting}
+
+\author{
+\IEEEauthorblockN{
+Muhammad Shahbaz Aziz Khan (27100049),
+Mehreen Iqbal (27100044),\\
+Syed Ramiz Abbas (27100440),
+Tahyat Saeed (28100112)
+}
+\IEEEauthorblockA{
+CS 5316: NLP Theory and Applications --- Group 18
+}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Automated detection of offensive language on Pakistani social media is complicated by informal Roman Urdu transliteration, unstandardized spelling, and Urdu--English code-switching. We present a faithful re-implementation and novel extension of Maab, Haider, and Yamagishi (EACL 2026) on prompt-driven offensive Urdu language detection using pretrained large language models (LLMs) without fine-tuning. We reproduce their exact Table~7 zero-shot prompts across English, Roman Urdu, and Urdu scripts, Table~10 curated 4-shot and 5-shot demonstrations, and Table~9 regex answer-cleansing protocol across three of the paper's open-weight models (\texttt{Llama-3.2-3B}, \texttt{Llama-3-8B}, \texttt{Qwen-2-7B}) plus \texttt{Qwen-3.5-4B} on four benchmarks: RUHSOLD Coarse, RUHSOLD Fine (5-class), RUTUBE (YouTube Roman Urdu), and the RUHSOLD++ Random Spelling Augmentation stress test, benchmarked against a supervised character TF--IDF + LinearSVC lower bound. Our local 4-bit reproduction closely tracks the paper's English benchmarks (\texttt{Qwen-2-7B} 4-shot achieves 73.97\% Macro-F1 vs.\ 75.77\% reported; \texttt{Llama-3-8B} 0-shot achieves 67.57\% vs.\ 65.30\% reported; \texttt{Qwen-2-7B} reaches 83.41\% on RUTUBE) and exposes severe safety-refusal collapse in \texttt{Llama-3.2-3B}. Building on the paper's 4-shot prompt, we propose \textbf{Cross-Script Alignment Prompting (CSAP)}, injecting a verified Roman Urdu--to--Urdu lexical alignment lexicon ($N \in \{0, 5, 15\}$) as interpretive evidence. Our ablation reveals a pronounced model-family divergence: CSAP ($N=15$) improves English-centric Llama-3 models by +4.28 to +13.48 Macro-F1 across clean and spelling-perturbed data (suppressing refusals on 3B and aiding cross-script grounding on 8B), whereas stronger multilingual Qwen models (\texttt{Qwen-2-7B}, \texttt{Qwen-3.5-4B}) lose 2.72--3.99 Macro-F1 due to Nastaliq tokenization overhead and prompt distraction.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Roman Urdu, offensive language detection, large language models, in-context learning, cross-script prompting, reproducibility
+\end{IEEEkeywords}
+
+\section{Introduction}
+Online hate speech and abusive language on South Asian social media platforms are predominantly written in Roman Urdu---an informal Latin-script transliteration of Urdu lacking standardized orthography (e.g., \textit{nahi}, \textit{nai}, \textit{nhi}, \textit{nae})---frequently code-switched with English~\cite{rizwan2020,akhter2020}. While supervised neural classifiers achieve high in-domain accuracy, they require large manually annotated corpora and degrade sharply across platforms or orthographic shifts.
+
+Recently, Maab, Haider, and Yamagishi~\cite{maab2026} (EACL 2026) demonstrated that inference-time prompting of pretrained LLMs without fine-tuning can approach supervised baselines on Roman Urdu and Urdu-script offensive language detection. As a Category~2 course project (re-implementation with a novel extension), this work has two objectives:
+\begin{enumerate}
+    \item \textbf{Faithful Re-Implementation:} Reproduce Maab et al.'s~\cite{maab2026} exact zero-shot (Table~7) and curated $K$-shot (Table~10) prompting framework, regex answer cleansing (Table~9), and Appendix~B refusal-mitigation protocol across multiple open-weight models and datasets under single-GPU local compute constraints, alongside a classical supervised character TF--IDF + LinearSVC lower bound.
+    \item \textbf{Novel Extension (CSAP):} Investigate whether augmenting the paper's 4-shot English prompt with a compact, curated Roman Urdu--to--standard Urdu alignment dictionary---termed \textbf{Cross-Script Alignment Prompting (CSAP)}---improves Macro-F1 on standard and spelling-perturbed Roman Urdu, and characterize how dictionary size ($N \in \{0, 5, 15\}$) interacts with model family, prompt length, and inference latency.
+\end{enumerate}
+
+\section{Related Work}
+Foundational Roman Urdu hate-speech research introduced the RUHSOLD corpus~\cite{rizwan2020} (coarse binary and 5-class fine-grained Twitter labels) alongside supervised CNN and transformer baselines (\texttt{BERT+CNN}, \texttt{XLM-RoBERTa+CNN}, \texttt{RomUrEm+CNN}). Akhter et al.~\cite{akhter2020} released a 147,000-comment Roman Urdu YouTube dataset (referred to as RUTUBE in~\cite{maab2026}) and benchmarked classical machine learning classifiers such as SimpleLogistic and LogitBoost. Ullah et al.~\cite{ullah2023} explored prompt-based fine-tuning of BERT-family encoders for Urdu text classification, while Arif et al.~\cite{arif2024} benchmarked GPT-4 and Llama-3-8B on Urdu-script datasets.
+
+Maab et al.~\cite{maab2026} unified these threads by systematically evaluating zero-shot and curated few-shot prompting across English, Roman Urdu, and Urdu-script prompts on RUHSOLD, RUTUBE, and USADC using Llama-3 (1B--70B), Qwen-2 (7B, 72B), Lughaat-1.0-8B, and GPT-4. They showed that English prompts consistently outperform Roman Urdu and Urdu prompts because non-Latin Nastaliq scripts suffer from tokenization fragmentation (Appendix~C), and documented safety-refusal behavior in Llama-3-8B (Appendix~B). Our work directly reproduces their open-weight prompting pipeline and tests whether explicit cross-script lexical alignment bridges the orthographic gap in noisy Roman Urdu.
+
+\section{Methodology}
+
+\subsection{Datasets and Split Policy}
+We evaluate across four datasets covering binary coarse-grained detection, 5-class fine-grained detection, cross-platform generalization, and orthographic stress testing:
+\begin{itemize}
+    \item \textbf{RUHSOLD Coarse (Task 1)}~\cite{rizwan2020}: Supplied official splits of 7,209 train, 801 validation, and 2,003 test tweets (\texttt{0}: Abusive/Offensive, \texttt{1}: Normal/Not abusive).
+    \item \textbf{RUHSOLD Fine (Task 2)}~\cite{rizwan2020}: 5-class test split of 2,003 tweets (\texttt{0}: Abusive, \texttt{1}: Not abusive, \texttt{2}: Religious hate, \texttt{3}: Sexual hate, \texttt{4}: Profane). Because the supplied local \texttt{task\_2\_validation.tsv} duplicates \texttt{task\_2\_train.tsv}, validation is excluded; LLM prompting uses only \texttt{task\_2\_test.tsv}.
+    \item \textbf{RUTUBE}~\cite{akhter2020}: 147,180 balanced Roman Urdu YouTube comments (\texttt{TRUE}=Abusive, \texttt{FALSE}=Not abusive), downloaded from the repository cited in Footnote~1 of~\cite{maab2026}.
+    \item \textbf{RUHSOLD++ Spelling-Variation Stress Test}: The \texttt{Random Spelling Augmentation Data/test.csv} split (2,002 Roman Urdu tweets with injected orthographic noise and chat-spelling perturbations), serving as our controlled spelling-variation stress test.
+\end{itemize}
+
+To guarantee zero prompt leakage, any test text matching a Table~10 demonstration is excluded prior to sampling. For tractable local LLM evaluation across 53 experimental configurations, we draw deterministic stratified subsets (\texttt{seed=42}): $N=300$ balanced (150 Abusive / 150 Not abusive) for RUHSOLD Coarse, RUHSOLD++ Spelling Stress, and RUTUBE, and $N=250$ class-stratified for RUHSOLD Fine.
+
+\subsection{Faithful Re-Implementation of Maab et al. (2026)}
+We implement the exact prompting and parsing pipeline from~\cite{maab2026} in \texttt{src/models/maab2026\_prompts.py}:
+\begin{itemize}
+    \item \textbf{Zero-Shot Prompts (Table~7):} Exact system and user templates in English (\texttt{Abusive} / \texttt{Not abusive}), Roman Urdu (\texttt{Khair ikhlaqi} / \texttt{Ikhlaqi}), and native Urdu script (\textit{Ghair ikhlaqi} / \textit{Ikhlaqi} in UTF-8 Nastaliq), plus 5-class English templates (\texttt{Abusive}, \texttt{Not abusive}, \texttt{Sexual hate}, \texttt{Religious hate}, \texttt{Profane}).
+    \item \textbf{Few-Shot Demonstrations (Table~10):} Exact curated 4-shot examples (2 Abusive, 2 Not abusive) for RUHSOLD Coarse and RUTUBE, and 5-shot examples (1 per class) for RUHSOLD Fine.
+    \item \textbf{Answer Cleansing \& Refusal Guard (Table~9 \& Appendix~B):} Regular-expression matching prioritizes \texttt{not abusive} before \texttt{abusive}, \texttt{khair ikhlaqi} before \texttt{ikhlaqi}, and the Urdu-script negative form before the positive form to prevent substring collisions. Following Appendix~B of~\cite{maab2026}, we append the strict research-context system guidance for Llama-3 models and add a refusal guard so safety refusals (e.g., \textit{``I can't provide a label...''}) are explicitly logged as \texttt{Unknown} (counted as incorrect in strict Accuracy and Macro-F1, while also reporting parse coverage).
+\end{itemize}
+
+\subsection{Classical Supervised Lower Bound}
+Consistent with our proposal, we train a scikit-learn pipeline of character-level TF--IDF (n-grams 2--5, sublinear TF) with \texttt{LinearSVC} ($C=1.0$) on \texttt{task\_1\_train.tsv} (coarse) and \texttt{task\_2\_train.tsv} (fine), plus an 8,000/2,000 in-domain RUTUBE split. We evaluate on both full test splits and the exact $N=300$/$N=250$ LLM subsets.
+
+\subsection{Novel Extension: Cross-Script Alignment Prompting (CSAP)}
+CSAP extends Maab et al.'s exact English 4-shot prompt by prepending an interpretive lexical alignment block of $N \in \{0, 5, 15\}$ verified Roman Urdu--to--standard Urdu UTF-8 script correspondences (e.g., \texttt{nhi / nai / nae} $\rightarrow$ Urdu \textit{nahi} ``not'', \texttt{kch / kuch} $\rightarrow$ Urdu \textit{kuch} ``something'', \texttt{mjhy / mujhy} $\rightarrow$ Urdu \textit{mujhe} ``to me'', \texttt{q / ku / kyun} $\rightarrow$ Urdu \textit{kyun} ``why'', \texttt{bht / bohat} $\rightarrow$ Urdu \textit{bohat} ``very''; full UTF-8 table in \texttt{maab2026\_prompts.py}). The model is instructed to use the mappings strictly as interpretive evidence for spelling variants before predicting the label. Setting $N=0$ recovers the exact paper 4-shot baseline.
+
+\subsection{Hardware, Models, and Deviations from Anchor Study}
+Maab et al.~\cite{maab2026} ran full-precision HuggingFace models up to 70B/72B on a multi-node V100/A100 cluster and used the paid GPT-4 API. Under single-GPU local constraints (NVIDIA RTX 5060 Laptop GPU, 8~GB VRAM), we run 4-bit quantized open-weight models via Ollama at \texttt{temperature=0} (\texttt{num\_predict=20}): three exact models from the paper (\texttt{llama3.2:3b}, \texttt{llama3:8b}, \texttt{qwen2:7b}) plus \texttt{qwen3.5:4b} (with thinking disabled for deterministic label output). All predictions are appended to resumable JSONL logs.
+
+\section{Results and Discussion}
+
+\subsection{Reproduction of Maab et al. (2026) on RUHSOLD Coarse}
+Table~\ref{tab:repro_coarse} compares our local 4-bit reproduction directly against Maab et al.'s Table~2 across English, Roman Urdu, and Urdu prompts, visualized in Figs.~\ref{fig:repro} and~\ref{fig:lang_heat}.
+
+\begin{table*}[t]
+\centering
+\caption{RUHSOLD Coarse-Grained Reproduction ($N=300$ Stratified) vs.\ Maab et al.\ (EACL 2026, Table~2). Strict Macro-F1 counts unparseable/refused outputs as incorrect; Cov.\ denotes parse coverage.}
+\label{tab:repro_coarse}
+\begin{tabular}{llcccccccc}
+\toprule
+& & \multicolumn{3}{c}{\textbf{English Prompt}} & \multicolumn{2}{c}{\textbf{Roman Urdu Prompt}} & \multicolumn{2}{c}{\textbf{Urdu Prompt}} & \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+\textbf{Model} & \textbf{Setting} & \textbf{Paper F1} & \textbf{Ours F1} & \textbf{Cov.} & \textbf{Paper F1} & \textbf{Ours F1 (Cov.)} & \textbf{Paper F1} & \textbf{Ours F1 (Cov.)} & \textbf{Lat. (s)} \\
+\midrule
+TF--IDF + LinearSVC & Supervised & --- & \textbf{91.33} & 100\% & --- & --- & --- & --- & $<$0.001 \\
+\midrule
+\multirow{2}{*}{Llama-3.2-3B} & 0-shot & 64.08 & 52.26 & 76.0\% & 50.87 & 33.11 (97.3\%) & 48.60 & 33.18 (100\%) & 0.074 \\
+& + 4-shot & 67.12 & 23.59 & 35.3\% & 53.53 & 1.31 (1.3\%) & 49.55 & 32.14 (58.3\%) & 0.104 \\
+\midrule
+\multirow{2}{*}{Llama-3-8B} & 0-shot & 65.30 & \textbf{67.57} & 100\% & 63.88 & 34.96 (86.3\%) & 44.69 & 20.40 (17.0\%) & 0.090 \\
+& + 4-shot & 69.82 & 54.04 & 100\% & 65.02 & 26.72 (27.3\%) & 49.79 & 21.61 (31.3\%) & 0.072 \\
+\midrule
+\multirow{2}{*}{Qwen-2-7B} & 0-shot & 73.21 & 65.92 & 100\% & 67.40 & 35.25 (99.3\%) & --- & 56.68 (90.3\%) & 0.200 \\
+& + 4-shot & 75.77 & \textbf{73.97} & 100\% & 69.80 & 32.95 (99.7\%) & --- & \textbf{73.58} (100\%) & 0.073 \\
+\midrule
+Qwen-3.5-4B & + 4-shot & --- & \textbf{83.32} & 100\% & --- & --- & --- & --- & 0.286 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig1_repro_comparison.png}
+\caption{Paper-reported (Maab et al., Table~2) vs.\ our local 4-bit Ollama reproduction on RUHSOLD Coarse-Grained (English prompt, Macro-F1).}
+\label{fig:repro}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_prompt_lang_heatmap.png}
+\caption{Prompt-language effect across English, Roman Urdu, and Urdu prompts on RUHSOLD Coarse-Grained (Macro-F1).}
+\label{fig:lang_heat}
+\end{figure}
+
+Three key reproduction findings emerge:
+\begin{enumerate}
+    \item \textbf{Close Alignment on Strong English Baselines:} \texttt{Qwen-2-7B} 4-shot reaches 73.97\% Macro-F1 (within 1.80 points of the paper's 75.77\%) with 100\% parse coverage, and \texttt{Llama-3-8B} 0-shot reaches 67.57\% (slightly above the paper's 65.30\%). Modern compact \texttt{Qwen-3.5-4B} reaches 83.32\% Macro-F1, approaching the paper's 72B Qwen-2 score (85.75\%) at 18$\times$ fewer parameters.
+    \item \textbf{Safety-Refusal Collapse in Small Quantized Llama Models:} Adding Table~10's explicit profane demonstrations triggers severe safety refusals in 4-bit \texttt{Llama-3.2-3B} (coverage drops from 76.0\% to 35.3\% in English and 1.3\% in Roman Urdu), directly echoing Appendix~B of~\cite{maab2026}.
+    \item \textbf{Prompt Language Hierarchy:} English prompts outperform Roman Urdu across all models. Notably, unlike Maab et al.'s report that Qwen-2 failed Urdu prompts, our chat-template UTF-8 Urdu 4-shot prompt enables \texttt{Qwen-2-7B} to achieve 73.58\% Macro-F1 at 100\% coverage, whereas Roman Urdu labels (\texttt{Ikhlaqi} / \texttt{Khair ikhlaqi}) cause class-collapse bias in 4-bit quantization.
+\end{enumerate}
+
+\subsection{Cross-Dataset Generalization and Fine-Grained Evaluation}
+Table~\ref{tab:cross_ds} and Fig.~\ref{fig:cross_ds} summarize performance across all four benchmarks.
+
+\begin{table}[t]
+\centering
+\caption{Cross-Dataset Generalization (English Prompts, Macro-F1 \%). SVM is trained on RUHSOLD (\texttt{task\_1} / \texttt{task\_2}); RUTUBE SVM shows cross-domain (RUHSOLD$\rightarrow$RUTUBE) / in-domain (8k$\rightarrow$2k).}
+\label{tab:cross_ds}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Model} & \textbf{RUHSOLD} & \textbf{Spelling} & \textbf{RUTUBE} & \textbf{Fine (5-cls)} \\
+\midrule
+TF--IDF + SVM & 91.33 & 92.66 & 84.88 / 97.55 & 60.88 \\
+Llama-3.2-3B (0s / 4s) & 52.26 / 23.59 & 50.97 / 20.72 & 54.51 / 54.36 & --- \\
+Llama-3-8B (0s / Ks) & 67.57 / 54.04 & 67.87 / 53.00 & 73.51 / 71.70 & 25.09 / 40.38 \\
+Qwen-2-7B (0s / Ks) & 65.92 / 73.97 & 69.14 / 73.28 & 82.09 / \textbf{83.41} & 27.43 / 37.86 \\
+Qwen-3.5-4B (Ks) & \textbf{83.32} & \textbf{82.33} & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_cross_dataset.png}
+\caption{Cross-dataset Macro-F1 comparing supervised TF--IDF SVM vs.\ prompted open-weight LLMs across four tasks.}
+\label{fig:cross_ds}
+\end{figure}
+
+On \textbf{RUTUBE}, \texttt{Qwen-2-7B} 4-shot achieves \textbf{83.41\% Macro-F1} (outperforming its RUHSOLD score and exceeding Paper Table~3's 68.60\% on the balanced subset) and virtually matches the cross-domain RUHSOLD-trained SVM (84.88\%) without any training data. On \textbf{RUHSOLD Fine (5-class)}, 5-shot demonstrations yield substantial gains over 0-shot for both \texttt{Llama-3-8B} (25.09\% $\rightarrow$ 40.38\%) and \texttt{Qwen-2-7B} (27.43\% $\rightarrow$ 37.86\%), though both trail the supervised 5-class SVM (60.88\% on $N=250$, 66.73\% full) due to confusion between \texttt{Abusive} and \texttt{Profane}, replicating Section~5.1 of~\cite{maab2026}.
+
+\subsection{CSAP Ablation Study ($N \in \{0, 5, 15\}$)}
+Table~\ref{tab:csap} and Fig.~\ref{fig:csap} report the CSAP ablation on both Standard RUHSOLD and the RUHSOLD++ Spelling-Variation Stress Test, with confusion matrices in Fig.~\ref{fig:cm}.
+
+\begin{table*}[t]
+\centering
+\caption{CSAP Ablation ($N=0, 5, 15$) on Standard RUHSOLD vs.\ RUHSOLD++ Spelling-Variation Stress Test ($N=300$ each, English 4-shot base).}
+\label{tab:csap}
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Model} & \textbf{Domain} & \textbf{N=0 (4-shot)} & \textbf{CSAP N=5} & \textbf{CSAP N=15} & \textbf{$\Delta$ (N=15 vs N=0)} & \textbf{Cov.\ (0$\rightarrow$15)} & \textbf{Chars (0$\rightarrow$15)} \\
+\midrule
+\multirow{2}{*}{Llama-3.2-3B} & RUHSOLD Coarse & 23.59 & 33.74 & \textbf{34.13} & \textbf{+10.54} & 35.3\% $\rightarrow$ 88.7\% & 753 $\rightarrow$ 1,381 \\
+& Spelling Stress & 20.72 & 30.89 & \textbf{34.20} & \textbf{+13.48} & 29.7\% $\rightarrow$ 86.3\% & 754 $\rightarrow$ 1,382 \\
+\midrule
+\multirow{2}{*}{Llama-3-8B} & RUHSOLD Coarse & 54.04 & 52.18 & \textbf{58.32} & \textbf{+4.28} & 100\% $\rightarrow$ 100\% & 753 $\rightarrow$ 1,381 \\
+& Spelling Stress & 53.00 & 49.35 & \textbf{57.83} & \textbf{+4.83} & 100\% $\rightarrow$ 100\% & 754 $\rightarrow$ 1,382 \\
+\midrule
+\multirow{2}{*}{Qwen-2-7B} & RUHSOLD Coarse & \textbf{73.97} & 70.65 & 71.25 & $-$2.72 & 100\% $\rightarrow$ 100\% & 570 $\rightarrow$ 1,198 \\
+& Spelling Stress & \textbf{73.28} & 71.64 & 70.56 & $-$2.72 & 100\% $\rightarrow$ 100\% & 571 $\rightarrow$ 1,199 \\
+\midrule
+\multirow{2}{*}{Qwen-3.5-4B} & RUHSOLD Coarse & \textbf{83.32} & 79.33 & 79.33 & $-$3.99 & 100\% $\rightarrow$ 100\% & 570 $\rightarrow$ 1,198 \\
+& Spelling Stress & \textbf{82.33} & 79.00 & 79.00 & $-$3.33 & 100\% $\rightarrow$ 100\% & 571 $\rightarrow$ 1,199 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_csap_ablation.png}
+\caption{CSAP ablation across four models on Standard RUHSOLD vs.\ RUHSOLD++ Spelling-Variation Stress Test.}
+\label{fig:csap}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig5_confusion_matrices.png}
+\caption{Confusion matrices on the RUHSOLD++ Spelling-Variation Stress Test ($N=300$) showing how CSAP ($N=15$) improves Llama-3-8B's balance relative to 4-shot ($N=0$).}
+\label{fig:cm}
+\end{figure}
+
+Our ablation uncovers a clean, reproducible \textbf{model-family divergence}:
+\begin{itemize}
+    \item \textbf{Positive Effect on Llama-3 Family:} At $N=15$, CSAP improves \texttt{Llama-3-8B} by \textbf{+4.28 Macro-F1} on clean RUHSOLD and \textbf{+4.83 Macro-F1} on Spelling Stress (both at 100\% coverage, with negligible latency change: 0.072s $\rightarrow$ 0.073s/tweet). On \texttt{Llama-3.2-3B}, CSAP dramatically suppresses safety refusals, lifting parse coverage from 35.3\% $\rightarrow$ 88.7\% (clean) and 29.7\% $\rightarrow$ 86.3\% (spelling stress) for gains of \textbf{+10.54} and \textbf{+13.48} strict Macro-F1.
+    \item \textbf{Negative Effect on Qwen Family:} On both \texttt{Qwen-2-7B} and \texttt{Qwen-3.5-4B}, injecting a static 5- or 15-item Urdu-script glossary consistently reduces Macro-F1 by \textbf{2.72--3.99 points} while doubling prompt character length (570 $\rightarrow$ 1,198 chars) and increasing \texttt{Qwen-3.5-4B} latency by 42\% (0.133s $\rightarrow$ 0.189s). Because Qwen models already possess strong South Asian multilingual representations, static Nastaliq tokens add tokenization overhead and dilute attention on the 4-shot examples.
+\end{itemize}
+
+\subsection{Error Analysis and Qualitative Discussion}
+We extracted and categorized 50 misclassified examples from the highest-scoring CSAP run (\texttt{Qwen-3.5-4B}, CSAP $N=5$, 62 total errors out of 300: 30 false positives, 32 false negatives, 0 parse failures) in \texttt{results/maab2026/error\_analysis\_50.csv}. Table~\ref{tab:errors} summarizes the taxonomy.
+
+\begin{table}[t]
+\centering
+\caption{Error Taxonomy across 50 Misclassified RUHSOLD Examples (\texttt{Qwen-3.5-4B}, CSAP $N=5$).}
+\label{tab:errors}
+\begin{tabular}{lr}
+\toprule
+\textbf{Error Category} & \textbf{Count (\%)} \\
+\midrule
+Spelling-variation / transliteration / slang abbreviations & 30 (60\%) \\
+Over-flagging benign sarcasm / political pragmatics & 10 (20\%) \\
+Implicit abuse / cultural idioms / label ambiguity & 8 (16\%) \\
+English code-switching / mixed slang confusion & 2 (4\%) \\
+Prompt-following / parse failure & 0 (0\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Representative failure patterns include:
+\begin{itemize}
+    \item \textbf{Abbreviated Profanity \& Slang (False Negatives):} Tweets using Roman Urdu contractions like \textit{``abe bc teri aukat kya hai...''} or metaphorical insults (\textit{``bhaunk, bhaunk...aur bhaunk''}) were missed when profanity was heavily abbreviated or paired with laughing emojis.
+    \item \textbf{Benign Political / Religious Discussion (False Positives):} Neutral commentary mentioning sensitive entities (e.g., \textit{``so secular that a financial minister had to leave as he was an ahmadiya''}) was over-flagged as \texttt{Abusive}.
+    \item \textbf{Cultural Idioms \& Sarcasm:} Context-dependent political slurs (\textit{``patwari''}, \textit{``mirasi''}) and humorous hyperbole (\textit{``bomb sath lgayaain na...''}) exposed annotation boundary ambiguity.
+\end{itemize}
+
+\subsection{Limitations and Reproducibility}
+Our study is bounded by single-GPU 4-bit quantization (excluding 70B/72B and GPT-4) and $N=300$/$N=250$ stratified test subsets rather than all 9,992 tweets. Every prompt template, random seed, classical metric, and per-example LLM response is versioned in our repository for full auditability.
+
+\section{Conclusion and Future Work}
+We faithfully re-implemented Maab et al.'s~\cite{maab2026} EACL 2026 prompt-driven offensive Urdu detection framework across four datasets and four local LLMs, validating their core findings on English prompt superiority, cross-platform generalization (83.41\% Macro-F1 on RUTUBE with \texttt{Qwen-2-7B}), and Llama-3 refusal dynamics. Evaluating our novel \textbf{Cross-Script Alignment Prompting (CSAP)} extension revealed that static Roman Urdu--to--Urdu lexicons substantially benefit English-centric Llama-3 models (+4.3 to +13.5 Macro-F1) but slightly hinder already-multilingual Qwen models ($-$2.7 to $-$4.0 Macro-F1). Future work should replace static glossaries with \textbf{dynamic, input-conditioned retrieval} of only the slang variants present in each target tweet, and compare Roman-to-English versus Roman-to-Urdu glosses to eliminate Nastaliq tokenization overhead.
+
+\begin{thebibliography}{6}
+\bibitem{maab2026} I. Maab, U. Haider, and J. Yamagishi, ``Prompt-driven Detection of Offensive Urdu Language using Large Language Models,'' in \emph{Proc. EACL}, vol.~1, 2026, pp. 4302--4327.
+\bibitem{rizwan2020} H. Rizwan, M. H. Shakeel, and A. Karim, ``Hate-speech and offensive language detection in Roman Urdu,'' in \emph{Proc. EMNLP}, 2020, pp. 2512--2522.
+\bibitem{akhter2020} M. P. Akhter, J. Zheng, I. R. Naqvi, M. Abdelmajeed, and M. T. Sadiq, ``Automatic detection of offensive language for Urdu and Roman Urdu,'' \emph{IEEE Access}, vol.~8, pp. 91213--91226, 2020.
+\bibitem{ullah2023} F. Ullah, U. Azam, A. Faheem, F. Kamiran, and A. Karim, ``Comparing prompt-based and standard fine-tuning for Urdu text classification,'' in \emph{Findings of EMNLP}, 2023, pp. 6747--6754.
+\bibitem{arif2024} S. Arif, A. H. Azeemi, A. A. Raza, and A. Athar, ``Generalists vs.\ specialists: Evaluating large language models for Urdu,'' \emph{arXiv preprint arXiv:2407.04459}, 2024.
+\end{thebibliography}
+\end{document}

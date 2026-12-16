@@ -1,0 +1,14 @@
+{
+  "analyzed_run_id": "ruhsold_coarse__qwen3.5_4b__english__kshot_csap5__n300",
+  "total_errors_in_run": 62,
+  "reviewed_count": 50,
+  "false_positives_normal_as_abusive": 30,
+  "false_negatives_abusive_as_normal": 32,
+  "unparsed_unknown": 0,
+  "taxonomy_counts": {
+    "Over-flagging benign / sarcasm / pragmatics": 10,
+    "Spelling-variation / transliteration noise": 30,
+    "Implicit abuse / cultural idiom / label ambiguity": 8,
+    "English code-switching / slang confusion": 2
+  }
+}

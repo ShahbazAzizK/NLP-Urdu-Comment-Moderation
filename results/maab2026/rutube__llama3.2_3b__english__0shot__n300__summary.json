@@ -1,0 +1,67 @@
+{
+  "run_id": "rutube__llama3.2_3b__english__0shot__n300",
+  "model": "llama3.2:3b",
+  "dataset": "rutube",
+  "task": "coarse",
+  "lang": "english",
+  "few_shot": false,
+  "csap_n": 0,
+  "seed": 42,
+  "metrics": {
+    "n_total": 300,
+    "n_valid": 256,
+    "n_unknown": 44,
+    "coverage": 0.8533333333333334,
+    "accuracy": 0.5366666666666666,
+    "macro_f1": 0.5450757575757577,
+    "macro_precision": 0.6198924731182796,
+    "macro_recall": 0.5366666666666666,
+    "parsed_only_accuracy": 0.62890625,
+    "parsed_only_macro_f1": 0.5919942288657373,
+    "confusion_matrix": [
+      [
+        42,
+        67
+      ],
+      [
+        28,
+        119
+      ]
+    ],
+    "class_report": {
+      "Abusive": {
+        "precision": 0.6,
+        "recall": 0.28,
+        "f1-score": 0.38181818181818183,
+        "support": 150.0
+      },
+      "Not abusive": {
+        "precision": 0.6397849462365591,
+        "recall": 0.7933333333333333,
+        "f1-score": 0.7083333333333334,
+        "support": 150.0
+      },
+      "micro avg": {
+        "precision": 0.62890625,
+        "recall": 0.5366666666666666,
+        "f1-score": 0.579136690647482,
+        "support": 300.0
+      },
+      "macro avg": {
+        "precision": 0.6198924731182796,
+        "recall": 0.5366666666666666,
+        "f1-score": 0.5450757575757577,
+        "support": 300.0
+      },
+      "weighted avg": {
+        "precision": 0.6198924731182796,
+        "recall": 0.5366666666666666,
+        "f1-score": 0.5450757575757575,
+        "support": 300.0
+      }
+    },
+    "mean_latency_s": 0.07472666666666666,
+    "total_latency_s": 22.418,
+    "mean_prompt_chars": 453.19
+  }
+}
